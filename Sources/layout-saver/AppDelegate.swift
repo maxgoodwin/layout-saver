@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastFingerprint: Set<String> = []
     private var autoApplyDebounceTimer: Timer?
     private var statusMessageResetTimer: Timer?
+    private let driftController = DriftController()
 
     /// Snapshot of every window's position/size taken immediately before the
     /// most recent apply (manual or auto), so "Undo Last Apply" can put things
@@ -49,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
 
         installGlobalShortcut()
+
+        if Preferences.driftEnabled { driftController.start() }
     }
 
     /// Registers ⌃⌥⌘L to immediately apply whichever saved layout matches the
@@ -169,6 +172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         autoApplyItem.state = Preferences.autoApplyEnabled ? .on : .off
         menu.addItem(autoApplyItem)
 
+        let driftItem = item("Drift Windows (OLED burn-in)", #selector(toggleDrift))
+        driftItem.state = Preferences.driftEnabled ? .on : .off
+        menu.addItem(driftItem)
+
+        let driftDisplayItem = item("Drift Display", nil)
+        driftDisplayItem.submenu = buildDriftDisplayMenu()
+        menu.addItem(driftDisplayItem)
+
         // Only offered when running as a real .app bundle (has a bundle
         // identifier) — SMAppService.mainApp registers *this* bundle as a login
         // item, which is meaningless for a bare SwiftPM binary invoked directly
@@ -247,6 +258,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleAutoApply() {
         Preferences.autoApplyEnabled.toggle()
+    }
+
+    private func buildDriftDisplayMenu() -> NSMenu {
+        let submenu = NSMenu()
+        let selected = Preferences.driftDisplayUUID
+        let displays = DisplayFingerprint.currentDisplays()
+        if selected == nil || !displays.contains(where: { $0.uuid == selected }) {
+            submenu.addItem(disabledItem("No display selected"))
+            submenu.addItem(.separator())
+        }
+        for display in displays {
+            let displayItem = item(DisplayFingerprint.title(for: display), #selector(chooseDriftDisplay(_:)))
+            displayItem.representedObject = display.uuid
+            displayItem.state = display.uuid == selected ? .on : .off
+            submenu.addItem(displayItem)
+        }
+        return submenu
+    }
+
+    @objc private func chooseDriftDisplay(_ sender: NSMenuItem) {
+        Preferences.driftDisplayUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleDrift() {
+        Preferences.driftEnabled.toggle()
+        if Preferences.driftEnabled {
+            driftController.start()
+        } else {
+            driftController.stop()
+        }
     }
 
     @objc private func toggleLaunchAtLogin() {

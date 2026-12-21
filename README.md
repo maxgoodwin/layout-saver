@@ -12,6 +12,10 @@ again.
 
 ## Features
 
+- **Drift mode** (off by default) nudges open windows by a few pixels at
+  a regular interval to help prevent OLED burn-in. Drift is limited to one
+  chosen display. All four edges of each window move by up to 20 px in small
+  steps, so a window's size stays within about 40 px of its original size.
 - Saves position + size of every open window, across all connected displays.
 - Ties each saved layout to the specific set of monitors it was captured on
   (detected via each display's persistent hardware identity), so home and

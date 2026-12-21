@@ -46,6 +46,32 @@ enum WindowManager {
         return states
     }
 
+    // MARK: - Drift
+
+    struct DriftWindow {
+        /// Bundle id plus window index, matching how `apply` falls back to index.
+        var key: String
+        var element: AXUIElement
+        var position: CGPoint
+        var size: CGSize
+        var canResize: Bool
+    }
+
+    /// Every movable, non-minimised, non-full-screen window of every regular app.
+    static func driftWindows() -> [DriftWindow] {
+        var result: [DriftWindow] = []
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bundleID = app.bundleIdentifier else { continue }
+            let windows = axWindows(of: AXUIElementCreateApplication(app.processIdentifier))
+            for (index, window) in windows.enumerated() {
+                guard !isMinimized(window), !isFullScreen(window), isSettable(window, kAXPositionAttribute) else { continue }
+                guard let position = position(of: window), let size = size(of: window) else { continue }
+                result.append(DriftWindow(key: "\(bundleID)#\(index)", element: window, position: position, size: size, canResize: isSettable(window, kAXSizeAttribute)))
+            }
+        }
+        return result
+    }
+
     // MARK: - Apply
 
     /// Restores each saved window's position/size on whichever running app owns
@@ -195,13 +221,18 @@ enum WindowManager {
         return error == .success && settable.boolValue
     }
 
-    private static func setPosition(_ point: CGPoint, on window: AXUIElement) {
+    static func frame(of window: AXUIElement) -> (origin: CGPoint, size: CGSize)? {
+        guard let origin = position(of: window), let size = size(of: window) else { return nil }
+        return (origin, size)
+    }
+
+    static func setPosition(_ point: CGPoint, on window: AXUIElement) {
         var mutablePoint = point
         guard let axValue = AXValueCreate(.cgPoint, &mutablePoint) else { return }
         AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, axValue)
     }
 
-    private static func setSize(_ size: CGSize, on window: AXUIElement) {
+    static func setSize(_ size: CGSize, on window: AXUIElement) {
         var mutableSize = size
         guard let axValue = AXValueCreate(.cgSize, &mutableSize) else { return }
         AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, axValue)

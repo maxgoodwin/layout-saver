@@ -12,6 +12,7 @@ enum DisplayFingerprint {
     struct DisplayInfo {
         var uuid: String
         var bounds: CGRect
+        var id: CGDirectDisplayID
     }
 
     private static let maxDisplays: UInt32 = 16
@@ -29,8 +30,17 @@ enum DisplayFingerprint {
         return displayIDs.compactMap { displayID in
             guard let cfUUID = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return nil }
             let uuidString = CFUUIDCreateString(nil, cfUUID) as String? ?? "unknown-\(displayID)"
-            return DisplayInfo(uuid: uuidString, bounds: CGDisplayBounds(displayID))
+            return DisplayInfo(uuid: uuidString, bounds: CGDisplayBounds(displayID), id: displayID)
         }
+    }
+
+    /// Menu title such as "AW3426DW (3440 x 1440)". Reads NSScreen, so call on the main thread.
+    static func title(for display: DisplayInfo) -> String {
+        let screen = NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.id
+        }
+        let name = screen?.localizedName ?? "Display"
+        return "\(name) (\(Int(display.bounds.width)) x \(Int(display.bounds.height)))"
     }
 
     /// Order-independent identity of the current monitor set — this is what
